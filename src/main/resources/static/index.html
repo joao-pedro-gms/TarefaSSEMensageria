@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitoramento de Temperatura SSE</title>
+    <style>
+        body { font-family: Arial, sans-serif; background-color: #f4f4f9; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+        h1 { color: #333; }
+        #status-container { margin-bottom: 20px; padding: 10px; border-radius: 5px; font-weight: bold; }
+        .status-connecting { background-color: #fff3cd; color: #856404; }
+        .status-open { background-color: #d4edda; color: #155724; }
+        .status-closed { background-color: #f8d7da; color: #721c24; }
+        #sensors-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; width: 100%; max-width: 1000px; }
+        .sensor-card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); text-align: center; transition: transform 0.2s; }
+        .sensor-card:hover { transform: translateY(-5px); }
+        .sensor-name { font-size: 1.5rem; font-weight: bold; color: #555; margin-bottom: 10px; }
+        .sensor-value { font-size: 2.5rem; color: #007bff; margin: 10px 0; }
+        .sensor-time { font-size: 0.9rem; color: #888; }
+    </style>
+</head>
+<body>
+
+    <h1>Monitoramento de Temperatura em Tempo Real</h1>
+    
+    <div id="status-container" class="status-connecting">
+        Status da Conexão: <span id="connection-status">Conectando...</span>
+    </div>
+
+    <div id="sensors-grid">
+        <!-- Cards serão injetados aqui -->
+    </div>
+
+    <script>
+        const statusSpan = document.getElementById('connection-status');
+        const statusContainer = document.getElementById('status-container');
+        const grid = document.getElementById('sensors-grid');
+        const sensorsData = {};
+
+        const source = new EventSource('http://localhost:8080/sensores/stream');
+
+        source.onopen = () => {
+            statusSpan.innerText = 'Conectado';
+            statusContainer.className = 'status-open';
+        };
+
+        source.addEventListener('temperatura', (event) => {
+            const data = JSON.parse(event.data);
+            updateSensorCard(data);
+        });
+
+        source.onerror = (err) => {
+            statusSpan.innerText = 'Reconectando...';
+            statusContainer.className = 'status-connecting';
+            if (source.readyState === EventSource.CLOSED) {
+                statusSpan.innerText = 'Conexão Encerrada';
+                statusContainer.className = 'status-closed';
+            }
+        };
+
+        function updateSensorCard(data) {
+            const { sensor, valor, timestamp } = data;
+            
+            if (!sensorsData[sensor]) {
+                // Criar novo card se não existir
+                const card = document.createElement('div');
+                card.className = 'sensor-card';
+                card.id = `sensor-${sensor}`;
+                card.innerHTML = `
+                    <div class="sensor-name">${sensor.toUpperCase()}</div>
+                    <div class="sensor-value" id="val-${sensor}">--</div>
+                    <div class="sensor-time" id="time-${sensor}">Aguardando dados...</div>
+                `;
+                grid.appendChild(card);
+                sensorsData[sensor] = true;
+            }
+
+            // Atualizar valores
+            document.getElementById(`val-${sensor}`).innerText = `${valor.toFixed(2)} °C`;
+            document.getElementById(`time-${sensor}`).innerText = `Última atualização: ${new Date(timestamp).toLocaleTimeString()}`;
+        }
+    </script>
+</body>
+</html>
